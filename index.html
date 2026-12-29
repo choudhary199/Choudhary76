@@ -993,6 +993,25 @@
         </div>
     </div>
 
+
+    <!-- ==================== VERIFY MODAL (course kholne se pehle) ==================== -->
+    <div id="verify-modal" class="veil hidden" style="z-index: 10001;">
+        <div class="panel lock-wrap">
+            <button class="x-btn" onclick="closeVerify()" aria-label="Close" style="position:absolute;top:14px;right:14px;z-index:3;"><i class="fas fa-xmark"></i></button>
+            <div style="margin-bottom: 18px;"><div class="crest"><i class="fas fa-lock" style="font-size:26px;"></i></div></div>
+            <h2 style="font-family:'Sora',sans-serif;font-size:23px;font-weight:800;letter-spacing:-0.035em;color:var(--ink-1);margin-bottom:10px;line-height:1.2;">Ek baar verify karo, sab batches kholo</h2>
+            <p id="verify-sub" style="font-size:13px;color:var(--ink-3);line-height:1.6;margin-bottom:18px;">Ek chhota verification poora karo. Uske baad agle 24 ghante saari batches bina rukawat khuli rahengi.</p>
+            <div style="margin-bottom:18px;">
+                <div class="benefit"><i class="fas fa-circle-check"></i><span>Step 1: <b>Continue</b> dabao</span></div>
+                <div class="benefit"><i class="fas fa-circle-check"></i><span>Step 2: verification page <b>poora</b> karo (jaldi mat karna)</span></div>
+                <div class="benefit"><i class="fas fa-circle-check"></i><span>Step 3: apne aap wapas aakar course khul jayega</span></div>
+            </div>
+            <button id="verify-go" class="btn btn-amber" style="width:100%;padding:15px 22px;font-size:13.5px;">Continue</button>
+            <p id="verify-err" style="margin-top:12px;font-size:12px;color:var(--rose);line-height:1.5;"></p>
+            <a href="https://t.me/how_to_verify_Arolinks/2" target="_blank" rel="noopener" style="display:inline-block;margin-top:12px;font-size:11.5px;color:var(--ink-3);text-decoration:underline;">Help chahiye? Tutorial video dekho</a>
+        </div>
+    </div>
+
     <!-- ==================== MAIN APP ==================== -->
     <div id="app" class="hidden" style="position: relative; z-index: 2;">
 
@@ -1257,6 +1276,7 @@
                 setProgress(25);
                 loadData();
                 showToast('Access granted', 'fa-shield-halved');
+                maybeShowVerify();
             }, 200);
         };
 
@@ -1267,6 +1287,7 @@
             $('app').classList.remove('hidden');
             setProgress(25);
             loadData();
+            maybeShowVerify();
         }
 
         async function loadData() {
@@ -1540,10 +1561,45 @@
                     w.document.write(content);
                     w.document.close();
                 }
+            } else if (!/^(https?:)?\/\//i.test(content) && /\.html?$/i.test(content)) {
+                gate(content);
             } else {
                 safeRedirect(content);
             }
         };
+
+        // ============ VERIFY (arolinks) -- course khulne se pehle ============
+        let verifyTarget = null, pendingV = null;
+        const toPath = (u) => '/' + String(u).replace(/^\/+/, '');
+        async function gate(url) {
+            try {
+                const r = await fetch('/api/go?a=status', { cache: 'no-store' });
+                const d = await r.json();
+                if (d && d.unlocked === false) { openVerify(url); return; }
+            } catch (e) { /* api na mile to seedha kholo, server khud rok lega */ }
+            safeRedirect(url);
+        }
+        function openVerify(url) {
+            verifyTarget = toPath(url);
+            $('verify-err').textContent = '';
+            $('verify-go').disabled = false; $('verify-go').textContent = 'Continue';
+            $('verify-modal').classList.remove('hidden');
+        }
+        window.closeVerify = function () { $('verify-modal').classList.add('hidden'); };
+        function maybeShowVerify() {
+            if (pendingV) { const v = pendingV; pendingV = null; openVerify(v); }
+        }
+        document.addEventListener('click', async (e) => {
+            if (!e.target.closest('#verify-go')) return;
+            const b = $('verify-go'); b.disabled = true; b.textContent = 'Please wait...'; $('verify-err').textContent = '';
+            try {
+                const r = await fetch('/api/go?a=start&p=' + encodeURIComponent(verifyTarget || ''));
+                const x = await r.json();
+                if (x.url) { location.href = x.url; return; }
+                $('verify-err').textContent = x.error || 'Kuch galat hua';
+            } catch (err) { $('verify-err').textContent = 'Network error, dobara try karo'; }
+            b.disabled = false; b.textContent = 'Continue';
+        });
 
         function safeRedirect(url) {
             const r = $('redirect');
@@ -1648,7 +1704,7 @@
         // ============ SHARE TO UNLOCK (1 share, one time) ============
         const SHARE_KEY = 'choudhary_mehfil_shares_v2';
         const PENDING_KEY = 'choudhary_mehfil_share_pending_v2';
-        const SITE_URL = 'https://choudharymehfil.vercel.app';
+        const SITE_URL = 'https://chudhary-official.pages.dev';
         const SHARE_NEEDED = 1;
         const MIN_AWAY_MS = 6000;   // user must stay away this long (in WhatsApp) for share to count
 
@@ -1708,6 +1764,11 @@
         // ============ BOOT: check if already unlocked ============
         document.addEventListener('DOMContentLoaded', () => {
             setProgress(10);
+            try {
+                const v = new URLSearchParams(location.search).get('v');
+                if (v && /^\/[A-Za-z0-9._~-]+$/.test(v) && !v.startsWith('/api')) pendingV = v;
+                if (v) history.replaceState(null, '', location.pathname);
+            } catch (e) {}
 
             let alreadyUnlocked = false;
             try { alreadyUnlocked = localStorage.getItem(KEYS.unlocked) === '1'; } catch {}
